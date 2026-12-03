@@ -9,8 +9,8 @@ schedule that is on no plan is listed as not found, in red, on the pack's
 first page: never just missing.
 
 Out comes one PDF for a phone: a list of the doors, each linked to its pin,
-then the plan sheets with a pin at each door's number, the number boxed and
-written again by the pin. Nothing is kept for long: the files sit in a folder for
+then the plan sheets with a see-through ring round each door's number, so the
+door and its hanging still show, and the number again on a label out to the side. Nothing is kept for long: the files sit in a folder for
 a day so the pack can be downloaded, then go.
 """
 import json
@@ -37,8 +37,6 @@ ORANGE = (237 / 255, 110 / 255, 2 / 255)
 RED = (180 / 255, 71 / 255, 14 / 255)
 INK = (16 / 255, 25 / 255, 34 / 255)
 MUTED = (87 / 255, 100 / 255, 111 / 255)
-PIN = (211 / 255, 47 / 255, 47 / 255)
-PIN_EDGE = (140 / 255, 16 / 255, 16 / 255)
 
 _REFLIKE = re.compile(r"^[A-Z]{1,4}[-./]?\d{1,4}[A-Z]?$", re.I)
 
@@ -203,7 +201,7 @@ def build_pdf(plans: list[tuple[str, bytes]], result: dict, title: str) -> bytes
         out.insert_pdf(srcs[f], from_page=p - 1, to_page=p - 1)
         where[(f, p)] = len(out) - 1
 
-    # pins on the plans, then their labels kept clear of every pin and boxed number on the sheet
+    # a ring round each door's number, then its label kept clear of the doors and of every other ring and label
     on_page = defaultdict(list)
     for d in rows:
         for pin in d["pins"]:
@@ -213,13 +211,11 @@ def build_pdf(plans: list[tuple[str, bytes]], result: dict, title: str) -> bytes
         # the plan's lettering: the door numbers' own height, never smaller than a sensible pin
         hs = sorted(min(pymupdf.Rect(p["tag"]).width, pymupdf.Rect(p["tag"]).height) for _, p in pins)
         u = min(max(hs[len(hs) // 2], 6.0, max(page.rect.width, page.rect.height) / 400), 30.0)
-        heads = [(_pin(page, pin, ref, u), ref, pin) for ref, pin in pins]
-        taken = []
-        for (head, R), _, pin in heads:
-            taken.append(pymupdf.Rect(head.x - R, head.y - R, head.x + R, head.y + R * 2.7))
-            taken.append(pymupdf.Rect(pin["tag"]) * page.rotation_matrix)
-        for (head, R), ref, _ in heads:
-            _label(page, head, R, ref, taken, u)
+        ink = _ink(page)                     # the sheet as drawn, before anything is put on it
+        rings = [(_ring(page, pin, u), ref) for ref, pin in pins]
+        taken = [pymupdf.Rect(c.x - R, c.y - R, c.x + R, c.y + R) for (c, R), _ in rings]
+        for (c, R), ref in rings:
+            _label(page, c, R, ref, taken, u, ink)
 
     # the list of doors, each linked to its pin
     missing = [d for d in rows if not d["found"]]
@@ -283,57 +279,73 @@ def _mid(r):
     return pymupdf.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
 
 
-def _pin(page, pin: dict, ref: str, u: float):
-    """A map pin pointing at the door's number on the plan, and that number boxed. The number sits
-    at its door, which a drawn swing beside it does not always say better: in a tight corridor the
-    nearest swing is often the next door's. Sized to the plan's own lettering (u, its height), and
-    laid out as the sheet is seen, then drawn in the page's own unturned space."""
+def _ink(page):
+    """How much is drawn where on the sheet, as the sheet is seen: a label goes where there is least,
+    so it never sits on a door, its swing or its hinge side."""
+    import numpy as np
+    import pymupdf
+    scale = min(1.0, 2400 / max(page.rect.width, page.rect.height))
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csGRAY, alpha=False)
+    a = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.stride)[:, :pix.width]
+    dark = (a < 215).astype(np.int32)
+    sums = np.zeros((pix.height + 1, pix.width + 1), dtype=np.int64)
+    sums[1:, 1:] = dark.cumsum(0).cumsum(1)
+
+    def share(r) -> float:
+        x0, y0 = max(0, int(r.x0 * scale)), max(0, int(r.y0 * scale))
+        x1, y1 = min(pix.width, int(r.x1 * scale) + 1), min(pix.height, int(r.y1 * scale) + 1)
+        if x1 <= x0 or y1 <= y0:
+            return 1.0                                       # off the sheet
+        n = sums[y1, x1] - sums[y0, x1] - sums[y1, x0] + sums[y0, x0]
+        return float(n) / ((x1 - x0) * (y1 - y0))
+    return share
+
+
+def _ring(page, pin: dict, u: float):
+    """A see-through orange ring round the door's number: the door, its swing and its hinge side all
+    show through it. Sized to the plan's own lettering (u, its height), and laid out as the sheet
+    is seen, then drawn in the page's own unturned space."""
+    import pymupdf
+    back = page.derotation_matrix
+    tag = pymupdf.Rect(pin["tag"]) * page.rotation_matrix
+    c = pymupdf.Point((tag.x0 + tag.x1) / 2, (tag.y0 + tag.y1) / 2)
+    R = max(tag.width, tag.height) / 2 + u * 0.9
+    page.draw_circle(c * back, R, color=ORANGE, fill=ORANGE, width=u * 0.22,
+                     fill_opacity=0.16, stroke_opacity=0.9)
+    return c, R
+
+
+def _label(page, c, R: float, ref: str, taken: list, u: float, ink):
+    """The door's number on a navy label out to the side of its ring, on a thin line back to it:
+    wherever the sheet is emptiest close by, clear of the doors and of every other label and ring."""
     import math
     import pymupdf
-    view, back = page.rotation_matrix, page.derotation_matrix
-    tag = pymupdf.Rect(pin["tag"]) * view
-    g = u * 0.35
-    page.draw_rect((tag + (-g, -g, g, g)) * back, color=ORANGE, width=u * 0.22)
-    tip = pymupdf.Point((tag.x0 + tag.x1) / 2, tag.y0 - g)
-    R, L = u * 0.95, u * 2.5
-    head = pymupdf.Point(tip.x, tip.y - L)
-    t = R / L
-    side = math.sqrt(1 - t * t)
-    lft = pymupdf.Point(head.x - R * side, head.y + R * t)
-    rgt = pymupdf.Point(head.x + R * side, head.y + R * t)
-    sh = page.new_shape()
-    sh.draw_polyline([lft * back, tip * back, rgt * back, head * back])
-    sh.finish(color=None, fill=PIN, closePath=True)
-    sh.draw_circle(head * back, R)
-    sh.finish(color=None, fill=PIN)
-    sh.draw_polyline([lft * back, tip * back, rgt * back])
-    sh.finish(color=PIN_EDGE, width=u * 0.08, closePath=False)
-    sh.draw_circle(head * back, R * 0.42)
-    sh.finish(color=None, fill=(1, 1, 1))
-    sh.commit()
-    return head, R
-
-
-def _label(page, head, R: float, ref: str, taken: list, u: float):
-    """The door's number on a navy label by the pin's head: to its left, right or above, wherever
-    it covers no other pin, label or boxed number."""
-    import pymupdf
-    view, back = page.rotation_matrix, page.derotation_matrix
+    back = page.derotation_matrix
     k = u / 8
     fs = u * 1.1
     w = pymupdf.get_text_length(ref, fontname="hebo", fontsize=fs) + 6 * k
     h = fs + 4 * k
-    g = 2 * k
-    spots = [(head.x + R + g, head.y - h / 2), (head.x - R - g - w, head.y - h / 2),
-             (head.x - w / 2, head.y - R - g - h), (head.x + R + g, head.y - R - h), (head.x - R - g - w, head.y - R - h),
-             (head.x + R + g, head.y + R), (head.x - R - g - w, head.y + R), (head.x - w / 2, head.y - R - 2 * g - 2 * h)]
-    boxes = [pymupdf.Rect(x, y, x + w, y + h) for x, y in spots]
-    box = min(boxes, key=lambda b: (sum((b & t).get_area() for t in taken if b.intersects(t)), boxes.index(b)))
+    best = None
+    for n, dist in enumerate((R + u * 1.6, R + u * 3.2, R + u * 5)):
+        for i, deg in enumerate((0, 180, -45, -135, 45, 135, -90, 90)):
+            dx, dy = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+            # the label's nearest corner or edge at this distance, out along this line
+            px, py = c.x + dx * dist, c.y + dy * dist
+            x0 = px if dx > 0.3 else px - w if dx < -0.3 else px - w / 2
+            y0 = py if dy > 0.3 else py - h if dy < -0.3 else py - h / 2
+            box = pymupdf.Rect(x0, y0, x0 + w, y0 + h)
+            clash = sum((box & t).get_area() for t in taken if box.intersects(t)) / box.get_area()
+            score = clash * 10 + ink(box + (-k, -k, k, k)) * 3 + n * 0.12 + i * 0.005
+            if best is None or score < best[0]:
+                best = (score, box, dx, dy)
+    _, box, dx, dy = best
     taken.append(box)
-    if box.y1 <= head.y - R or box.y0 >= head.y + R:          # above or below the head: a short stalk
-        page.draw_line(pymupdf.Point(head.x, box.y1 if box.y1 <= head.y else box.y0) * back,
-                       pymupdf.Point(head.x, head.y - R if box.y1 <= head.y else head.y + R) * back,
-                       color=NAVY, width=0.8 * k)
+    # the line from the ring to the label's nearest point
+    near = pymupdf.Point(min(max(c.x, box.x0), box.x1), min(max(c.y, box.y0), box.y1))
+    v = near - c
+    d = math.hypot(v.x, v.y) or 1.0
+    start = pymupdf.Point(c.x + v.x / d * R, c.y + v.y / d * R)
+    page.draw_line(start * back, near * back, color=NAVY, width=0.7 * k)
     page.draw_rect(box * back, color=NAVY, fill=NAVY)
     page.insert_text(pymupdf.Point(box.x0 + 3 * k, box.y1 - 2.6 * k) * back, ref, fontname="hebo", fontsize=fs,
                      color=(1, 1, 1), rotate=page.rotation)
