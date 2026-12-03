@@ -9,6 +9,7 @@ them their sets.
   /api/portal/...     the only part an architect can reach, with a PIN   (portal.py)
   /api/products, /api/sets, /api/cin7/...   products, the Cin7 sync, the sets library  (schedule.py, documents.py)
   /api/drawings, /api/templates ...          device counting            (symbols.py)
+  /api/install-pack/...                      doors on a schedule pinned on the plans, for fitting  (install_pack.py)
 """
 import logging
 import logging.handlers
@@ -190,6 +191,7 @@ from portal import router as portal_router, staff as invites_router  # noqa: E40
 from schedule import router as schedule_router  # noqa: E402
 from documents import router as documents_router  # noqa: E402
 from symbols import router as symbols_router  # noqa: E402
+from install_pack import router as install_router  # noqa: E402
 app.include_router(jobs_router)
 app.include_router(plan_reads_router)
 app.include_router(invites_router)
@@ -197,6 +199,7 @@ app.include_router(portal_router)
 app.include_router(schedule_router)
 app.include_router(documents_router)
 app.include_router(symbols_router)
+app.include_router(install_router)
 
 
 # One-off: pictures stored before the normaliser existed get tidied at startup.

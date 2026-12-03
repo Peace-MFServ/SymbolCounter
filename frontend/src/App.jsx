@@ -13,6 +13,7 @@ import { MatchImagesView } from './MatchImagesView'
 import { MatchDocumentsView } from './MatchDocumentsView'
 import { ScheduleView } from './ScheduleView'
 import { CostSummaryView } from './CostSummaryView'
+import { InstallPackView } from './InstallPackView'
 
 export default function App() {
   const { user, loading } = useAuth()
@@ -49,6 +50,8 @@ export default function App() {
       return <CostSummaryView projectId={params.id} onNavigate={navigate} />
     case 'schedule':
       return <ScheduleView projectId={params.id} onNavigate={navigate} />
+    case 'install':
+      return <InstallPackView onNavigate={navigate} />
     case 'invites':
       return <InvitesView onNavigate={navigate} />
     // device counting

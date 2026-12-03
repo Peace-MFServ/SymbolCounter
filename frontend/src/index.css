@@ -2199,3 +2199,30 @@ body:has(.pr-full) { overflow: hidden; }
 .pr-out-head { display: flex; align-items: baseline; gap: 12px; }
 .pr-out-head .link-btn { font-size: 13px; font-weight: 600; color: var(--text2); }
 .pr-out-head .link-btn:hover { color: var(--accent); }
+
+/* ── Install pack ───────────────────────────────────────────────────────── */
+.ip-wrap { max-width: 1100px; }
+.ip-step { background: var(--bg2); border: 1px solid var(--card-border); border-radius: 10px; padding: 22px 24px; margin-bottom: 16px; }
+.ip-step.off { opacity: .5; }
+.ip-step-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+.ip-step-head h2 { font-size: 18px; margin: 0 0 2px; }
+.ip-step-head p { margin: 0; }
+.ip-step-head .btn { align-self: center; }
+.ip-num {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--ink); color: #fff; font-weight: 700; font-size: 14px;
+}
+.ip-step.done .ip-num { background: var(--accent); }
+.ip-step .drop-zone { padding: 30px 20px; }
+.ip-got-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+.ip-got-line .btn { margin-left: auto; }
+.ip-refs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 10px; }
+.ip-ref { font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; font-weight: 600; padding: 3px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); }
+.ip-table .ip-door { font-weight: 700; font-size: 15px; white-space: nowrap; }
+.ip-table tr.ip-missing td { color: var(--red); font-weight: 600; }
+.ip-table tr.ip-missing td.muted { color: var(--red); }
+.ip-warn { color: var(--red); font-size: 13px; }
+@media (max-width: 700px) {
+  .ip-step { padding: 16px; }
+  .ip-got-line .btn { margin-left: 0; }
+}
